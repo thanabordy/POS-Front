@@ -23,7 +23,7 @@ interface OrderState {
   ) => Order;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   updateOrderItems: (orderId: string, newItems: CartItem[]) => void;
-  voidItem: (orderId: string, cartItemId: string) => void;
+  voidItem: (orderId: string, cartItemId: string, reason?: string) => void;
   transferTableOrders: (oldTableId: string, newTableId: string) => void;
   getOrdersByStatus: (status: OrderStatus) => Order[];
   getOrderById: (orderId: string) => Order | undefined;
@@ -88,27 +88,39 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       };
     }),
 
-  voidItem: (orderId, cartItemId) =>
-    set((state) => {
-      const orders = state.orders.map((o) => {
+  voidItem: (orderId: string, cartItemId: string, reason?: string) =>
+    set((state) => ({
+      orders: state.orders.map((o) => {
         if (o.id !== orderId) return o;
-        // ป้องกันการลบถ้าไม่ใช่ pending
-        if (o.status !== 'pending') return o;
+        
+        // ถ้าไม่มีเหตุผล (Cancel ปกติ) ต้องเป็น pending เท่านั้น
+        if (!reason && o.status !== 'pending') return o;
+
+        const itemToVoid = o.items.find((i) => i.cartItemId === cartItemId);
+        if (!itemToVoid) return o;
 
         const newItems = o.items.filter((i) => i.cartItemId !== cartItemId);
+        
+        // ถ้าของหมดบิล ให้ cancel ออเดอร์นั้นไปเลย
         if (newItems.length === 0) {
-          // ถ้ายกเลิกจนหมด ให้ลบ order หรือเปลี่ยนสถาณะเป็น cancelled
-          return { ...o, items: [], status: 'cancelled' as OrderStatus, totalAmount: 0, subtotal: 0, tax: 0 };
+          return {
+            ...o,
+            items: [],
+            status: 'cancelled',
+            totalAmount: 0,
+            subtotal: 0,
+            tax: 0,
+            timestamp: new Date()
+          };
         }
 
         const subtotal = newItems.reduce((t, i) => t + i.price * i.quantity, 0);
         const tax = Math.round(subtotal * TAX_RATE * 100) / 100;
         const totalAmount = Math.round((subtotal + tax) * 100) / 100;
 
-        return { ...o, items: newItems, subtotal, tax, totalAmount };
-      });
-      return { orders };
-    }),
+        return { ...o, items: newItems, subtotal, tax, totalAmount, timestamp: new Date() };
+      }),
+    })),
 
   transferTableOrders: (oldTableId, newTableId) =>
     set((state) => ({

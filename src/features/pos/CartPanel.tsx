@@ -12,7 +12,9 @@ import styles from './pos.module.css';
 import { useCartStore } from '../../store/useCartStore';
 import { useOrderStore } from '../../store/useOrderStore';
 import { useTableStore } from '../../store/useTableStore';
-import { Minus, Plus, Trash, ShoppingCart } from '@phosphor-icons/react';
+import { Minus, Plus, Trash, ShoppingCart, ShieldCheck } from '@phosphor-icons/react';
+import { useState } from 'react';
+import { ManagerVoidModal } from './ManagerVoidModal';
 
 // ── ค่าคงที่ ────────────────────────────────────────────
 const TAX_RATE = 0.07; // ภาษี 7%
@@ -34,6 +36,9 @@ export const CartPanel = ({ onPayClick }: CartPanelProps) => {
   const { createOrder, getActiveOrdersByTable, voidItem } = useOrderStore();
   const updateTableStatus = useTableStore((state) => state.updateTableStatus);
   const tables = useTableStore((state) => state.tables);
+
+  const [voidModalOpen, setVoidModalOpen] = useState(false);
+  const [selectedVoidItem, setSelectedVoidItem] = useState<{orderId: string, cartItemId: string, name: string} | null>(null);
 
   const activeTable = activeTableId ? tables.find(t => t.id === activeTableId) : null;
 
@@ -65,11 +70,16 @@ export const CartPanel = ({ onPayClick }: CartPanelProps) => {
     }
   };
 
-  const handleVoidItem = (orderId: string, cartItemId: string) => {
+  const handleVoidItem = (orderId: string, cartItemId: string, reason?: string) => {
     if (!activeTableId) return;
-    voidItem(orderId, cartItemId);
+    voidItem(orderId, cartItemId, reason);
     const activeOrders = getActiveOrdersByTable(activeTableId);
     loadTableOrders(activeTableId, activeOrders);
+  };
+
+  const openVoidModal = (orderId: string, cartItemId: string, name: string) => {
+    setSelectedVoidItem({ orderId, cartItemId, name });
+    setVoidModalOpen(true);
   };
 
   return (
@@ -120,13 +130,23 @@ export const CartPanel = ({ onPayClick }: CartPanelProps) => {
                       <span className={`${styles.sentTag} ${item.orderStatus === 'cooking' ? styles.cookingTag : ''}`}>
                         {item.orderStatus === 'pending' ? 'Pending' : item.orderStatus === 'cooking' ? 'Cooking' : 'Ready'}
                       </span>
-                      {item.orderStatus === 'pending' && item.orderId && (
-                        <button
-                          className={styles.voidBtn}
-                          onClick={() => handleVoidItem(item.orderId!, item.cartItemId)}
-                        >
-                          Cancel
-                        </button>
+                      {item.orderId && (
+                        item.orderStatus === 'pending' ? (
+                          <button
+                            className={styles.voidBtn}
+                            onClick={() => handleVoidItem(item.orderId!, item.cartItemId)}
+                          >
+                            Cancel
+                          </button>
+                        ) : (
+                          <button
+                            className={styles.adminVoidBtn}
+                            onClick={() => openVoidModal(item.orderId!, item.cartItemId, item.name)}
+                          >
+                            <ShieldCheck size={14} weight="bold" />
+                            Void
+                          </button>
+                        )
                       )}
                     </>
                   ) : (
@@ -201,6 +221,17 @@ export const CartPanel = ({ onPayClick }: CartPanelProps) => {
           </button>
         </div>
       </div>
+      {selectedVoidItem && (
+        <ManagerVoidModal
+          isOpen={voidModalOpen}
+          onClose={() => setVoidModalOpen(false)}
+          itemName={selectedVoidItem.name}
+          onConfirm={(reason) => {
+            handleVoidItem(selectedVoidItem.orderId, selectedVoidItem.cartItemId, reason);
+            setVoidModalOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 };

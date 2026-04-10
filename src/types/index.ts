@@ -31,6 +31,7 @@ export interface CartItem extends Product {
   isSent?: boolean;
   orderId?: string; // Tying this item to a specific ticket
   orderStatus?: OrderStatus; // Tracking if it's pending, cooking, etc.
+  voidReason?: string; // Why the item was voided by manager
 }
 
 /** สถานะออเดอร์ */
